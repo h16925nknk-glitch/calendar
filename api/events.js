@@ -48,6 +48,7 @@ function isObviouslyOutsideArea(event) {
     event.title,
     event.venue,
     event.address,
+    event.description,
   ]
     .filter(Boolean)
     .join(' ')
@@ -56,6 +57,8 @@ function isObviouslyOutsideArea(event) {
   const bannedWords = [
     '新丸ビル',
     '丸の内',
+    '丸ビル',
+    '新丸の内',
     '東京駅',
     '大手町',
     '有楽町',
@@ -66,9 +69,27 @@ function isObviouslyOutsideArea(event) {
     '池袋',
   ];
 
-  return bannedWords.some((word) =>
-    text.includes(word.toLowerCase())
-  );
+  if (
+    bannedWords.some((word) =>
+      text.includes(word.toLowerCase())
+    )
+  ) {
+    return true;
+  }
+
+  // やんもは南青山店だけ
+  if (
+    text.includes('やんも') &&
+    (
+      text.includes('丸の内') ||
+      text.includes('丸ビル') ||
+      text.includes('東京駅')
+    )
+  ) {
+    return true;
+  }
+
+  return false;
 }
 
 export default async function handler(
