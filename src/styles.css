@@ -301,3 +301,229 @@ footer {
   color: white;
   cursor: pointer;
 }
+/* ===== Calendar redesign ===== */
+
+.calendar {
+  background: #fff;
+  border: 1px solid #e8e8e5;
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+.weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  background: #fafaf8;
+  border-bottom: 1px solid #ececea;
+}
+
+.weekdays > div {
+  padding: 10px 6px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: #8a8a84;
+  letter-spacing: .08em;
+}
+
+.calendarGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.cell {
+  height: 105px;
+  min-height: 105px;
+  padding: 8px;
+  background: #fff;
+  border-right: 1px solid #eeeeeb;
+  border-bottom: 1px solid #eeeeeb;
+  overflow: hidden;
+}
+
+.cell:nth-child(7n) {
+  border-right: 0;
+}
+
+.dayNumber {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 23px;
+  height: 23px;
+
+  margin-bottom: 5px;
+
+  font-size: 11px;
+  font-weight: 600;
+  color: #343432;
+}
+
+.cell.today .dayNumber {
+  background: #202321;
+  color: #fff;
+  border-radius: 50%;
+}
+
+.event {
+  display: block;
+  width: 100%;
+
+  margin: 2px 0;
+  padding: 2px 3px;
+
+  border: 0;
+  background: transparent;
+
+  color: #343432;
+  text-align: left;
+
+  font-size: 9px;
+  line-height: 1.25;
+
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  cursor: pointer;
+}
+
+.event::before {
+  content: "•";
+  margin-right: 4px;
+  color: #8b8b84;
+}
+
+.event:hover {
+  background: #f5f5f2;
+  border-radius: 4px;
+}
+
+.event.closed {
+  color: #9a5c5c;
+}
+
+.event.closed::before {
+  color: #9a5c5c;
+}
+
+.calendarHeader {
+  padding: 14px 18px;
+}
+
+.calendarHeader h2 {
+  font-size: 20px;
+  letter-spacing: -.02em;
+}
+/* ===== Compact calendar final ===== */
+
+.weekdayRow {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  background: #fafaf8;
+  border-bottom: 1px solid #ececea;
+}
+
+.weekdayRow > div {
+  padding: 8px 4px;
+  text-align: center;
+  font-size: 10px;
+  color: #8a8a84;
+  font-weight: 600;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.cell {
+  height: 100px;
+  min-height: 100px;
+  padding: 6px;
+  background: #fff;
+  border-right: 1px solid #eeeeeb;
+  border-bottom: 1px solid #eeeeeb;
+  overflow: hidden;
+}
+
+.cell:nth-child(7n) {
+  border-right: none;
+}
+
+.dayNumber {
+  width: 22px;
+  height: 22px;
+  margin-bottom: 4px;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 600;
+  color: #333;
+}
+
+.dayNumber.isToday {
+  background: #1c1f1d;
+  color: white;
+  border-radius: 50%;
+}
+
+.items {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.event {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 2px 3px;
+
+  border: none;
+  border-radius: 4px;
+
+  background: transparent;
+  color: #343432;
+
+  text-align: left;
+  font-size: 9px;
+  line-height: 1.25;
+
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  cursor: pointer;
+}
+
+.event::before {
+  content: "•";
+  margin-right: 4px;
+  color: #999;
+}
+
+.event:hover {
+  background: #f4f4f1;
+}
+
+.event.closed {
+  background: transparent;
+  color: #9a5858;
+}
+
+.event.closed::before {
+  color: #9a5858;
+}
+
+.event small {
+  display: none;
+}
+
+.tag {
+  display: inline;
+  margin-right: 3px;
+  font-size: 8px;
+  font-weight: 700;
+}
