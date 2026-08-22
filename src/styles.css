@@ -472,3 +472,22 @@ footer small {
 .event.restaurantStatus::before {
   color: #48665a;
 }
+.event.restaurantStatus {
+  color: #4f6d5c;
+}
+
+.event.majorEvent {
+  color: #8a5a22;
+  font-weight: 700;
+}
+
+.event.election {
+  color: #405a86;
+  font-weight: 800;
+}
+
+.event.restaurantStatus::before,
+.event.majorEvent::before,
+.event.election::before {
+  color: currentColor;
+}
