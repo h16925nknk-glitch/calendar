@@ -40,6 +40,7 @@ function App() {
   const [updatedAt, setUpdatedAt] = useState(saved.updatedAt || '');
   const [loading, setLoading] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState(null);
+  const [selectedDayEvents, setSelectedDayEvents] = useState(null);
   const [status, setStatus] = useState('');
 
   useEffect(() => {
@@ -185,19 +186,38 @@ function App() {
               <div className="cell" key={key}>
                 <div className={`dayNumber ${isToday ? 'isToday' : ''}`}>{day}</div>
                 <div className="items">
-                  {dayEvents.map((e, idx) => (
-                    <button
-  type="button"
-  key={`${e.title}-${idx}`}
-  className={`event ${e.type === 'closed' ? 'closed' : ''}`}
-  onClick={() => setSelectedEvent(e)}
-  title={e.title}
->
-                      {e.type === 'closed' && <span className="tag">店休</span>}
-                      <span>{e.title}</span>
-                      {e.venue && <small>{e.venue}</small>}
-                    </button>
-                  ))}
+{dayEvents.slice(0, 4).map((e, idx) => (
+  <button
+    type="button"
+    key={`${e.title}-${idx}`}
+    className={`event ${
+      e.type === 'closed' ? 'closed' : ''
+    }`}
+    onClick={() => setSelectedEvent(e)}
+    title={e.title}
+  >
+    {e.type === 'closed' && (
+      <span className="tag">店休</span>
+    )}
+
+    {e.title}
+  </button>
+))}
+
+{dayEvents.length > 4 && (
+  <button
+    type="button"
+    className="moreEvents"
+    onClick={() =>
+      setSelectedDayEvents({
+        date: day.date,
+        events: dayEvents,
+      })
+    }
+  >
+    ＋{dayEvents.length - 4}件
+  </button>
+)}
                 </div>
               </div>
             );
@@ -271,6 +291,56 @@ function App() {
         type="button"
         className="eventModalClose"
         onClick={() => setSelectedEvent(null)}
+      >
+        閉じる
+      </button>
+    </div>
+  </div>
+)}
+{selectedDayEvents && (
+  <div
+    className="eventModalBackdrop"
+    onClick={() => setSelectedDayEvents(null)}
+  >
+    <div
+      className="eventModal"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <h3>
+        {selectedDayEvents.date} の予定
+      </h3>
+
+      <div className="dayEventList">
+        {selectedDayEvents.events.map((event, index) => (
+          <button
+            type="button"
+            className="dayEventItem"
+            key={`${event.title}-${index}`}
+            onClick={() => {
+              setSelectedDayEvents(null);
+              setSelectedEvent(event);
+            }}
+          >
+            <b>
+              {event.type === 'closed' && '店休：'}
+              {event.title}
+            </b>
+
+            {(event.time || event.venue) && (
+              <small>
+                {[event.time, event.venue]
+                  .filter(Boolean)
+                  .join(' ・ ')}
+              </small>
+            )}
+          </button>
+        ))}
+      </div>
+
+      <button
+        type="button"
+        className="eventModalClose"
+        onClick={() => setSelectedDayEvents(null)}
       >
         閉じる
       </button>

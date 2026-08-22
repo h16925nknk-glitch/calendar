@@ -420,3 +420,48 @@ footer small {
     margin-top: 4px;
   }
 }
+.moreEvents {
+  appearance: none;
+  width: 100%;
+  padding: 2px 3px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: #777;
+  font-size: 8px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.moreEvents:hover {
+  color: #222;
+}
+
+.dayEventList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 14px;
+}
+
+.dayEventItem {
+  width: 100%;
+  padding: 10px 8px;
+  border: 0;
+  border-bottom: 1px solid #eee;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dayEventItem b {
+  display: block;
+  font-size: 13px;
+}
+
+.dayEventItem small {
+  display: block;
+  margin-top: 4px;
+  color: #888;
+  font-size: 11px;
+}
