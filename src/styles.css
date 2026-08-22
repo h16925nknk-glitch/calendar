@@ -465,3 +465,10 @@ footer small {
   color: #888;
   font-size: 11px;
 }
+.event.restaurantStatus {
+  color: #48665a;
+}
+
+.event.restaurantStatus::before {
+  color: #48665a;
+}

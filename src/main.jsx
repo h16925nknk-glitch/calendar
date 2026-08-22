@@ -191,8 +191,12 @@ function App() {
     type="button"
     key={`${e.title}-${idx}`}
     className={`event ${
-      e.type === 'closed' ? 'closed' : ''
-    }`}
+  e.type === 'closed'
+    ? 'closed'
+    : e.type === 'restaurant_status'
+      ? 'restaurantStatus'
+      : ''
+}`}
     onClick={() => setSelectedEvent(e)}
     title={e.title}
   >

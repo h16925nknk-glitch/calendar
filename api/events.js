@@ -7,24 +7,32 @@ const client = new OpenAI({
 const CENTER_ADDRESS = '東京都港区南青山5-4-41';
 const MAX_DISTANCE_METERS = 1000;
 
-function extractJson(text) {
-  const cleaned = String(text || '')
-    .replace(/^```json\s*/i, '')
-    .replace(/^```\s*/i, '')
-    .replace(/```\s*$/i, '')
-    .trim();
+/*
+  毎回必ず確認する施設。
+  ここに書いた施設だけを検索するわけではなく、
+  このほかの1km圏内施設もAIに新規探索させる。
+*/
+const PRIORITY_VENUES = [
+  '根津美術館',
+  'スパイラル',
+  '小原流会館',
+  'ブルーノート東京',
+  '岡本太郎記念館',
+  '紅ミュージアム',
+  'Gallery 5610',
+];
 
-  const first = cleaned.indexOf('{');
-  const last = cleaned.lastIndexOf('}');
-
-  if (first === -1 || last === -1) {
-    throw new Error('JSON response not found');
-  }
-
-  return JSON.parse(
-    cleaned.slice(first, last + 1)
-  );
-}
+/*
+  周辺飲食店。
+  同ブランド別支店を拾わないように明示する。
+*/
+const RESTAURANTS = [
+  'ふーみん',
+  'でんぱち',
+  'ぼこい',
+  'やんも 南青山店',
+  '青乃',
+];
 
 function validDate(date, year, month) {
   if (
@@ -36,60 +44,94 @@ function validDate(date, year, month) {
   }
 
   return date.startsWith(
-    `${year}-${String(month).padStart(
-      2,
-      '0'
-    )}-`
+    `${year}-${String(month).padStart(2, '0')}-`
   );
 }
 
-function isObviouslyOutsideArea(event) {
-  const text = [
-    event.title,
-    event.venue,
-    event.address,
-    event.description,
-  ]
+function normalizeText(...values) {
+  return values
     .filter(Boolean)
     .join(' ')
     .toLowerCase();
+}
+
+/*
+  明らかに1km圏外の場所を
+  AIが誤って返した場合の最終安全装置。
+*/
+function isObviouslyOutsideArea(event) {
+  const text = normalizeText(
+    event.title,
+    event.venue,
+    event.address,
+    event.description
+  );
 
   const bannedWords = [
     '新丸ビル',
-    '丸の内',
+    '新丸の内ビル',
     '丸ビル',
-    '新丸の内',
+    '丸の内',
     '東京駅',
     '大手町',
     '有楽町',
     '銀座',
-    '六本木',
+    '六本木ヒルズ',
+    '東京ミッドタウン',
     '渋谷駅',
+    '渋谷スクランブル',
     '新宿',
     '池袋',
   ];
 
-  if (
-    bannedWords.some((word) =>
-      text.includes(word.toLowerCase())
-    )
-  ) {
-    return true;
-  }
+  return bannedWords.some((word) =>
+    text.includes(word.toLowerCase())
+  );
+}
 
-  // やんもは南青山店だけ
-  if (
-    text.includes('やんも') &&
-    (
+/*
+  やんもは南青山店だけ。
+*/
+function isWrongRestaurantBranch(event) {
+  const text = normalizeText(
+    event.title,
+    event.venue,
+    event.address,
+    event.description
+  );
+
+  if (text.includes('やんも')) {
+    if (
       text.includes('丸の内') ||
       text.includes('丸ビル') ||
       text.includes('東京駅')
-    )
-  ) {
-    return true;
+    ) {
+      return true;
+    }
   }
 
   return false;
+}
+
+function dedupe(items) {
+  const map = new Map();
+
+  for (const item of items) {
+    const key = [
+      item.date,
+      item.type,
+      item.title,
+      item.venue,
+    ]
+      .join('|')
+      .toLowerCase();
+
+    if (!map.has(key)) {
+      map.set(key, item);
+    }
+  }
+
+  return [...map.values()];
 }
 
 export default async function handler(
@@ -114,13 +156,8 @@ export default async function handler(
   }
 
   try {
-    const year = Number(
-      req.body?.year
-    );
-
-    const month = Number(
-      req.body?.month
-    );
+    const year = Number(req.body?.year);
+    const month = Number(req.body?.month);
 
     if (
       !year ||
@@ -142,38 +179,54 @@ export default async function handler(
       );
 
     const prompt = `
-あなたは東京都港区南青山の地域情報を調査する担当者です。
+あなたは東京都港区南青山の
+地域イベント情報を調査する担当者です。
 
-Web検索を使って、
+Web検索を使い、
 ${year}年${month}月の情報を調査してください。
 
 
-========================
-検索範囲
-========================
+━━━━━━━━━━━━━━━━━━
+最重要：検索範囲
+━━━━━━━━━━━━━━━━━━
 
 中心地点：
+
 ${CENTER_ADDRESS}
 
-対象は、この中心地点から
-「直線距離で1000メートル以内」
-にある会場・施設・店舗だけです。
+中心地点から
+「直線距離1000メートル以内」
+に実際に存在する
 
-非常に重要です。
+・イベント会場
+・文化施設
+・美術館
+・ギャラリー
+・ライブ会場
+・学校
+・商業施設
+・飲食店
 
-・1000mを1mでも超える場合は掲載しない
-・イベント名ではなく「開催会場の所在地」で判定する
+だけを対象にしてください。
+
+1000mを超えるものは掲載禁止です。
+
+
+判断ルール：
+
+・イベント名ではなく開催会場の所在地で判断
 ・必ず会場住所を確認する
-・会場住所が確認できないイベントは掲載しない
-・距離を確認できない場合は掲載しない
-・「青山」「表参道」という名前だけで範囲内と判断しない
+・住所が分からない場合は掲載しない
+・距離を確認できない場合も掲載しない
+・「青山」「表参道」という言葉だけで範囲内と判断しない
 ・推測しない
 
 
-明確に対象外の例：
+以下は対象外です：
 
-・新丸ビル
 ・丸の内
+・新丸ビル
+・丸ビル
 ・東京駅
 ・大手町
 ・銀座
@@ -181,125 +234,253 @@ ${CENTER_ADDRESS}
 ・渋谷駅周辺
 ・新宿
 
-これらは絶対に掲載しないでください。
+
+━━━━━━━━━━━━━━━━━━
+検索方法
+━━━━━━━━━━━━━━━━━━
+
+単に
+
+「南青山 イベント」
+
+と検索して終わらせないでください。
 
 
-========================
-掲載するイベント
-========================
-
-・展示
-・展覧会
-・ギャラリーイベント
-・美術館イベント
-・文化施設の催事
-・地域行事
-・祭り
-・マルシェ
-・一般公開イベント
-・コンサート
-・トークイベント
-・期間限定イベント
-・学校が公式に公開している一般参加可能な行事
-・その他、開催日が公開情報で確認できるもの
+次の順番で調査してください。
 
 
-特に以下は確認してください。
+【STEP 1】
+
+まず以下の施設を
+一軒ずつ個別に検索してください。
+
+${PRIORITY_VENUES.map(
+  (name) => `・${name}`
+).join('\n')}
+
+
+特に
 
 ・根津美術館
 ・スパイラル
 ・小原流会館
+・ブルーノート東京
 
-ただし、開催場所が中心地点から
-1000m以内の場合だけ掲載してください。
+は必ず確認してください。
 
 
-========================
-飲食店の休業
-========================
+ブルーノート東京については、
 
-以下の店について、
-${year}年${month}月の休業情報も検索してください。
+・ライブ
+・公演
+・出演者
+・イベント
 
-・ふーみん
-・でんぱち
-・ぼこい
-・やんも
-・青乃
+を確認してください。
 
-対象：
+開催日ごとにカレンダーへ登録してください。
+
+
+【STEP 2】
+
+上記以外にも、
+
+${CENTER_ADDRESS}
+
+から1km以内に存在する
+
+・ギャラリー
+・美術館
+・ライブ会場
+・イベントスペース
+・文化施設
+・学校
+・商業施設
+
+をWeb検索で新しく探してください。
+
+
+施設を見つけたら、
+その施設の${year}年${month}月の
+イベント情報をさらに検索してください。
+
+
+【STEP 3】
+
+最後に、
+
+・南青山 イベント
+・表参道 イベント
+・南青山 展示
+・表参道 展示
+・南青山 ギャラリー
+・青山 ライブ
+・南青山 催事
+・南青山 マルシェ
+
+などの横断検索も行い、
+漏れているイベントを補完してください。
+
+
+━━━━━━━━━━━━━━━━━━
+掲載対象
+━━━━━━━━━━━━━━━━━━
+
+以下の公開情報を掲載してください。
+
+・展示
+・展覧会
+・美術館イベント
+・ギャラリー展示
+・ライブ
+・コンサート
+・公演
+・トークイベント
+・文化イベント
+・地域行事
+・祭り
+・マルシェ
+・商業施設のイベント
+・一般参加可能な学校行事
+・期間限定イベント
+・その他公開イベント
+
+
+規模や集客への影響は判断しません。
+
+小規模でも、
+公開情報で確認できれば掲載してください。
+
+
+━━━━━━━━━━━━━━━━━━
+周辺飲食店
+━━━━━━━━━━━━━━━━━━
+
+以下の店舗について、
+${year}年${month}月の営業状況も
+一軒ずつ調査してください。
+
+${RESTAURANTS.map(
+  (name) => `・${name}`
+).join('\n')}
+
+
+ただし、
+毎日の通常営業をカレンダーに登録する必要はありません。
+
+
+掲載するのは、
 
 ・定休日
 ・臨時休業
 ・夏季休業
 ・年末年始休業
-・その他公式に確認できる休業
+・貸切休業
+・営業時間の大幅な変更
+・通常定休日なのに臨時営業する日
+・その他、通常とは違う営業状況
 
-公式サイト・公式SNS・公式予約ページなど、
-公開情報で確認できた場合だけ掲載してください。
+だけです。
 
-推測は禁止です。
 
-店休日の場合は
+店休日の場合：
 
 "type": "closed"
 
-にしてください。
+
+臨時営業や営業時間変更の場合：
+
+"type": "restaurant_status"
 
 
-========================
+重要：
+
+・公式サイト
+・公式Instagram
+・公式Facebook
+・公式予約ページ
+・店舗が直接発信している情報
+
+を優先してください。
+
+
+通常の定休日についても、
+公式情報で確認できる場合のみ掲載してください。
+
+
+推測は禁止です。
+
+
+━━━━━━━━━━━━━━━━━━
+支店の取り違え禁止
+━━━━━━━━━━━━━━━━━━
+
+同じブランドに複数店舗がある場合、
+${CENTER_ADDRESS}から1km以内の店舗だけが対象です。
+
+
+特に
+
+「やんも」
+
+については
+
+「やんも 南青山店」
+
+だけが対象です。
+
+
+以下は絶対に含めないでください。
+
+・やんも 丸の内店
+・丸の内にあるやんも
+・同ブランドの別支店
+
+
+━━━━━━━━━━━━━━━━━━
 距離
-========================
+━━━━━━━━━━━━━━━━━━
 
 各項目について、
 
 ${CENTER_ADDRESS}
 
-から開催会場または店舗までの
-おおよその直線距離をメートル単位で確認してください。
-
-distanceMeters に数字だけを入れてください。
-
-1000mを超える情報は
-最初から返さないでください。
+から会場または店舗までの
+おおよその直線距離を
+メートル単位で確認してください。
 
 
-========================
-出力形式
-========================
+distanceMeters に
+数字だけを入れてください。
 
-説明文やMarkdownは不要です。
 
-必ず次のJSON形式だけを返してください。
+1000を超える場合は
+返答から除外してください。
 
-{
-  "events": [
-    {
-      "date": "${year}-${month2}-01",
-      "title": "イベント名または店舗名",
-      "type": "event",
-      "time": "",
-      "venue": "会場名",
-      "address": "東京都港区...",
-      "distanceMeters": 350,
-      "description": "短い説明",
-      "source": "https://..."
-    }
-  ]
-}
 
-ルール：
+━━━━━━━━━━━━━━━━━━
+情報の信頼性
+━━━━━━━━━━━━━━━━━━
 
-・date は YYYY-MM-DD
-・type は "event" または "closed"
-・店休なら title は店舗名
-・address は必須
-・distanceMeters は必須
-・source は必須
-・情報元URLが確認できないものは掲載しない
-・同一イベントを重複させない
-・複数日開催の場合は開催日ごとに1件
-・休館日はイベント開催日に含めない
+必ず公開Web情報を確認してください。
+
+
+次のものは掲載しないでください。
+
+・日付不明
+・場所不明
+・住所不明
+・情報元URLなし
+・開催が確認できない
+・古い情報しかない
+・推測による情報
+
+
+━━━━━━━━━━━━━━━━━━
+出力
+━━━━━━━━━━━━━━━━━━
+
+返答は指定されたJSONだけにしてください。
 `;
 
     const response =
@@ -308,27 +489,104 @@ distanceMeters に数字だけを入れてください。
 
         tools: [
           {
-            type: 'web_search',
-
-            search_context_size:
-              'medium',
-
-            user_location: {
-              type: 'approximate',
-              country: 'JP',
-              region: 'Tokyo',
-              city: 'Minato',
-              timezone:
-                'Asia/Tokyo',
-            },
+            type:
+              'web_search_preview',
           },
         ],
 
         input: prompt,
+
+        text: {
+          format: {
+            type: 'json_schema',
+            name: 'aoyama_calendar',
+            strict: true,
+
+            schema: {
+              type: 'object',
+
+              properties: {
+                events: {
+                  type: 'array',
+
+                  items: {
+                    type: 'object',
+
+                    properties: {
+                      date: {
+                        type: 'string',
+                      },
+
+                      title: {
+                        type: 'string',
+                      },
+
+                      type: {
+                        type: 'string',
+
+                        enum: [
+                          'event',
+                          'closed',
+                          'restaurant_status',
+                        ],
+                      },
+
+                      time: {
+                        type: 'string',
+                      },
+
+                      venue: {
+                        type: 'string',
+                      },
+
+                      address: {
+                        type: 'string',
+                      },
+
+                      distanceMeters: {
+                        type: 'number',
+                      },
+
+                      description: {
+                        type: 'string',
+                      },
+
+                      source: {
+                        type: 'string',
+                      },
+                    },
+
+                    required: [
+                      'date',
+                      'title',
+                      'type',
+                      'time',
+                      'venue',
+                      'address',
+                      'distanceMeters',
+                      'description',
+                      'source',
+                    ],
+
+                    additionalProperties:
+                      false,
+                  },
+                },
+              },
+
+              required: [
+                'events',
+              ],
+
+              additionalProperties:
+                false,
+            },
+          },
+        },
       });
 
     const parsed =
-      extractJson(
+      JSON.parse(
         response.output_text
       );
 
@@ -339,102 +597,117 @@ distanceMeters に数字だけを入れてください。
         ? parsed.events
         : [];
 
-    const events = raw
+    const events =
+      dedupe(
+        raw
 
-      // 日付確認
-      .filter((e) =>
-        validDate(
-          e.date,
-          year,
-          month
-        )
-      )
-
-      // 必須情報
-      .filter(
-        (e) =>
-          e.title &&
-          e.address &&
-          e.source
-      )
-
-      // URL確認
-      .filter((e) =>
-        /^https?:\/\//i.test(
-          e.source
-        )
-      )
-
-      // 距離確認
-      .filter((e) => {
-        const distance =
-          Number(
-            e.distanceMeters
-          );
-
-        return (
-          Number.isFinite(
-            distance
-          ) &&
-          distance >= 0 &&
-          distance <=
-            MAX_DISTANCE_METERS
-        );
-      })
-
-      // 明らかな範囲外を
-      // 念のためコード側でも除外
-      .filter(
-        (e) =>
-          !isObviouslyOutsideArea(
-            e
+          // 対象月のみ
+          .filter((e) =>
+            validDate(
+              e.date,
+              year,
+              month
+            )
           )
-      )
 
-      .map((e) => ({
-        date:
-          String(e.date),
+          // 必須項目
+          .filter(
+            (e) =>
+              e.title &&
+              e.address &&
+              e.source
+          )
 
-        title:
-          String(
-            e.title
-          ).trim(),
+          // 情報元URL
+          .filter((e) =>
+            /^https?:\/\//i.test(
+              e.source
+            )
+          )
 
-        type:
-          e.type === 'closed'
-            ? 'closed'
-            : 'event',
+          // 1000m以内
+          .filter((e) => {
+            const distance =
+              Number(
+                e.distanceMeters
+              );
 
-        time:
-          String(
-            e.time || ''
-          ).trim(),
+            return (
+              Number.isFinite(
+                distance
+              ) &&
+              distance >= 0 &&
+              distance <=
+                MAX_DISTANCE_METERS
+            );
+          })
 
-        venue:
-          String(
-            e.venue || ''
-          ).trim(),
+          // 明確なエリア外
+          .filter(
+            (e) =>
+              !isObviouslyOutsideArea(
+                e
+              )
+          )
 
-        address:
-          String(
-            e.address || ''
-          ).trim(),
+          // 別支店排除
+          .filter(
+            (e) =>
+              !isWrongRestaurantBranch(
+                e
+              )
+          )
 
-        distanceMeters:
-          Number(
-            e.distanceMeters
-          ),
+          .map((e) => ({
+            date:
+              String(e.date),
 
-        description:
-          String(
-            e.description || ''
-          ).trim(),
+            title:
+              String(
+                e.title
+              ).trim(),
 
-        source:
-          String(
-            e.source
-          ).trim(),
-      }));
+            type:
+              [
+                'event',
+                'closed',
+                'restaurant_status',
+              ].includes(e.type)
+                ? e.type
+                : 'event',
+
+            time:
+              String(
+                e.time || ''
+              ).trim(),
+
+            venue:
+              String(
+                e.venue || ''
+              ).trim(),
+
+            address:
+              String(
+                e.address || ''
+              ).trim(),
+
+            distanceMeters:
+              Number(
+                e.distanceMeters
+              ),
+
+            description:
+              String(
+                e.description ||
+                  ''
+              ).trim(),
+
+            source:
+              String(
+                e.source
+              ).trim(),
+          }))
+      );
 
     return res
       .status(200)
@@ -442,13 +715,16 @@ distanceMeters に数字だけを入れてください。
         events,
       });
   } catch (error) {
-    console.error(error);
+    console.error(
+      'EVENT SEARCH ERROR',
+      error
+    );
 
     return res
       .status(500)
       .json({
         error:
-          'イベント情報の取得に失敗しました。少し時間を置いてもう一度更新してください。',
+          'イベント情報の取得に失敗しました。少し時間を置いて、もう一度「最新情報に更新」を押してください。',
       });
   }
 }
